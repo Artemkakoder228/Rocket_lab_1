@@ -503,10 +503,16 @@ class Database:
             new_str = ",".join(current)
             with self.connection:
                 self.cursor.execute("UPDATE families SET unlocked_planets = %s WHERE id = %s", (new_str, family_id))
-
     def travel_to_planet(self, family_id, planet_name):
         with self.connection:
-            # Змінюємо планету і скидаємо рівень шахти (бо на новій планеті нові шахти)
-            # АБО можна зберігати рівень шахти для кожної планети окремо (це складніше)
-            # Поки що просто змінюємо локацію:
-            self.cursor.execute("UPDATE families SET current_planet = %s WHERE id = %s", (planet_name, family_id))
+            # При перельоті на нову планету:
+            # 1. Змінюємо назву планети
+            # 2. Скидаємо рівень шахти до 1 (початковий видобуток)
+            # 3. Оновлюємо час останнього збору на поточний, щоб не було "читерства" ресурсами з минулої планети
+            self.cursor.execute("""
+                UPDATE families 
+                SET current_planet = %s, 
+                    mine_lvl = 1, 
+                    last_collection = CURRENT_TIMESTAMP 
+                WHERE id = %s
+            """, (planet_name, family_id))

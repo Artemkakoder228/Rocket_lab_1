@@ -9,15 +9,42 @@ def get_main_kb_no_family():
         resize_keyboard=True
     )
 
-def get_main_kb_with_family():
+from aiogram.types import ReplyKeyboardMarkup, KeyboardButton, WebAppInfo
+import config
+
+def get_main_kb_with_family(current_planet="Earth"):
+    # Формуємо посилання на Web App залежно від планети
+    # Якщо планета Земля — відкриваємо tree_Earth.html, інакше динамічно за назвою
+    if current_planet == "Earth":
+        web_app_url = config.WEB_APP_URL1
+    else:
+        web_app_url = f"{config.WEB_APP_URL}/tree_{current_planet}.html"
+
     return ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton(text="🌌 Кабінет сім'ї"), KeyboardButton(text="🛸 Ангар (Веб)")],
-            [KeyboardButton(text="📡 Місії"), KeyboardButton(text="🏭 Інфраструктура")],
-            [KeyboardButton(text="🛒 Магазин"), KeyboardButton(text="🎁 Вітальний бонус")],
-            [KeyboardButton(text="🎲 Розваги"), KeyboardButton(text="⚔️ Рейд")],
-            [KeyboardButton(text="👾 Космічний бій"), KeyboardButton(text="🚀 Навігація")],
-            [KeyboardButton(text="❌ Покинути сім'ю")]
+            [
+                KeyboardButton(text="🌌 Кабінет сім'ї"), 
+                KeyboardButton(text="🛸 Ангар (Веб)", web_app=WebAppInfo(url=web_app_url))
+            ],
+            [
+                KeyboardButton(text="📡 Місії"), 
+                KeyboardButton(text="🏭 Інфраструктура")
+            ],
+            [
+                KeyboardButton(text="🛒 Магазин"), 
+                KeyboardButton(text="🎁 Вітальний бонус")
+            ],
+            [
+                KeyboardButton(text="🎲 Розваги"), 
+                KeyboardButton(text="⚔️ Рейд")
+            ],
+            [
+                KeyboardButton(text="👾 Космічний бій"), 
+                KeyboardButton(text="🚀 Навігація")
+            ],
+            [
+                KeyboardButton(text="❌ Покинути сім'ю")
+            ]
         ], 
         resize_keyboard=True
     )

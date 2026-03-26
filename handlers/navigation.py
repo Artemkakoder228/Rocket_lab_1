@@ -1,16 +1,19 @@
 from aiogram import Router, F, types
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from database import Database
+# Імпортуємо нашу нову динамічну клавіатуру
+from keyboards import get_main_kb_with_family 
 
 router = Router()
-db = Database('space.db')
+# Використовуємо єдине підключення до Neon
+db = Database()
 
-# Список усіх планет у грі та їх опис
-ALL_PLANETS = {
-    "Earth": {"icon": "🌍", "name": "Земля", "res": "Залізо, Паливо"},
-    "Moon": {"icon": "🌑", "name": "Місяць", "res": "Реголіт, Гелій-3"},
-    "Mars": {"icon": "🔴", "name": "Марс", "res": "Кремній, Оксид"},
-    "Jupiter": {"icon": "⚡", "name": "Юпітер", "res": "Водень, Гелій"}
+# Список доступних планет та їхні вимоги/опис
+PLANETS_DATA = {
+    "Earth": {"name": "Земля", "icon": "🌍"},
+    "Moon": {"name": "Місяць", "icon": "🌑"},
+    "Mars": {"name": "Марс", "icon": "🔴"},
+    "Jupiter": {"name": "Юпітер", "icon": "🪐"}
 }
 
 @router.message(F.text == "🚀 Навігація")
@@ -19,76 +22,66 @@ async def navigation_menu(message: types.Message):
     if not fid:
         return await message.answer("Спочатку створіть сім'ю!")
 
-    # Отримуємо дані
-    fam = db.get_family_info(fid) # fam[5] = current_planet
-    current_planet = fam[5]
+    # Отримуємо дані сім'ї, щоб знати, де ми зараз
+    family_info = db.get_family_info(fid)
+    current_planet = family_info[5]
     
-    # Отримуємо список розблокованих
+    # Отримуємо список розблокованих планет
     unlocked = db.get_unlocked_planets(fid)
-
-    text = (
-        f"🗺 **ЗОРЯНА МАПА**\n"
-        f"━━━━━━━━━━━━━━━━━━━━\n"
-        f"📍 Поточна локація: **{ALL_PLANETS.get(current_planet, {}).get('name', current_planet)}**\n"
-        f"🔓 Відкрито секторів: **{len(unlocked)}/{len(ALL_PLANETS)}**\n\n"
-        f"Оберіть планету для перельоту:"
-    )
 
     kb = InlineKeyboardBuilder()
-
-    for p_code, p_data in ALL_PLANETS.items():
-        name = p_data['name']
-        icon = p_data['icon']
-        
-        if p_code == current_planet:
-            # Кнопка поточної планети (неактивна візуально)
-            btn_text = f"✅ {icon} {name} (Тут)"
-            callback = "nav_stay"
-        elif p_code in unlocked:
-            # Кнопка доступної планети
-            btn_text = f"✈️ {icon} {name}"
-            callback = f"nav_to_{p_code}"
-        else:
-            # Кнопка заблокованої планети
-            btn_text = f"🔒 {icon} {name} (Закрито)"
-            callback = "nav_locked"
-            
-        kb.button(text=btn_text, callback_data=callback)
-
+    for code, info in PLANETS_DATA.items():
+        status = "📍" if code == current_planet else ("✅" if code in unlocked else "🔒")
+        kb.button(
+            text=f"{status} {info['icon']} {info['name']}", 
+            callback_data=f"travel_to:{code}"
+        )
+    
     kb.adjust(1)
-    await message.answer(text, reply_markup=kb.as_markup(), parse_mode="Markdown")
-
-
-# --- ОБРОБКА КЛІКІВ ---
-
-@router.callback_query(F.data.startswith("nav_to_"))
-async def travel_handler(call: types.CallbackQuery):
-    target_planet = call.data.split("_")[2]
-    fid = db.get_user_family(call.from_user.id)
-    
-    # Перевірка безпеки (чи справді розблоковано?)
-    unlocked = db.get_unlocked_planets(fid)
-    
-    if target_planet not in unlocked:
-        return await call.answer("❌ Доступ заборонено! Виконайте сюжетну місію.", show_alert=True)
-    
-    # Переліт
-    db.travel_to_planet(fid, target_planet)
-    
-    p_name = ALL_PLANETS[target_planet]['name']
-    await call.message.edit_text(
-        f"🚀 **ГІПЕРСТРИБОК ЗАВЕРШЕНО**\n\n"
-        f"Ви прибули на орбіту: **{p_name}**.\n"
-        f"Шахти переналаштовано на видобуток місцевих ресурсів.",
+    await message.answer(
+        f"🌌 **БОРТОВИЙ НАВІГАТОР**\n"
+        f"━━━━━━━━━━━━━━━━\n"
+        f"Поточна дислокація: **{PLANETS_DATA.get(current_planet, {}).get('name', current_planet)}**\n"
+        f"Оберіть пункт призначення для гіперстрибка:",
+        reply_markup=kb.as_markup(),
         parse_mode="Markdown"
     )
-    # Оновлюємо меню після перельоту
-    # await navigation_menu(call.message) # Можна викликати знову, якщо треба
 
-@router.callback_query(F.data == "nav_locked")
-async def locked_handler(call: types.CallbackQuery):
-    await call.answer("🔒 Планета недоступна.\nПроходьте 'Бос-місії' у розділі Місій, щоб отримати координати.", show_alert=True)
+@router.callback_query(F.data.startswith("travel_to:"))
+async def travel_handler(call: types.CallbackQuery):
+    new_planet = call.data.split(":")[1]
+    user_id = call.from_user.id
+    fid = db.get_user_family(user_id)
 
-@router.callback_query(F.data == "nav_stay")
-async def stay_handler(call: types.CallbackQuery):
-    await call.answer("📍 Ви вже знаходитесь тут.", show_alert=False)
+    family_info = db.get_family_info(fid)
+    current_planet = family_info[5]
+
+    if new_planet == current_planet:
+        return await call.answer("Ви вже на цій планеті!", show_alert=True)
+
+    # Перевірка, чи розблокована планета
+    unlocked = db.get_unlocked_planets(fid)
+    if new_planet not in unlocked:
+        return await call.answer("❌ Ця локація ще не розблокована!", show_alert=True)
+
+    # 1. Виконуємо переліт у БД
+    # Наша оновлена функція travel_to_planet скине mine_lvl до 1
+    db.travel_to_planet(fid, new_planet)
+
+    # 2. Повідомляємо про успіх
+    planet_name = PLANETS_DATA[new_planet]['name']
+    await call.message.edit_text(
+        f"🚀 **ГІПЕРСТРИБОК ЗАВЕРШЕНО**\n"
+        f"Ви приземлилися на планету: **{planet_name}**\n\n"
+        f"⚠️ _Інфраструктура була скинута. Потрібно розгорнути нову шахту 1-го рівня._",
+        parse_mode="Markdown"
+    )
+
+    # 3. КРИТИЧНО: Надсилаємо нову головну клавіатуру!
+    # Тепер кнопка "Ангар (Веб)" буде вести на правильну HTML сторінку цієї планети
+    await call.message.answer(
+        "Комп'ютер оновлено. Оберіть наступну дію 👇",
+        reply_markup=get_main_kb_with_family(new_planet)
+    )
+    
+    await call.answer()

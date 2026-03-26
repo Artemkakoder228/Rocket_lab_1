@@ -12,24 +12,34 @@ async def cmd_start(message: types.Message):
     user_id = message.from_user.id
     username = message.from_user.username or "SpaceTraveller"
 
+    # Додаємо користувача в базу, якщо його там немає
     db.add_user(user_id, username)
     family_id = db.get_user_family(user_id)
 
     if family_id:
+        # Отримуємо повну інформацію про сім'ю
         info = db.get_family_info(family_id)
-        # info: 0=name, ..., 5=planet
+        # У вашій структурі БД: 0=назва, 1=код, 2=баланс, 3=двигун, 4=корпус, 5=планета
+        current_planet = info[5] 
 
         text = (
             f"🟢 **СИСТЕМА ІДЕНТИФІКАЦІЇ: УСПІХ**\n"
             f"━━━━━━━━━━━━━━━━━━━━━\n"
             f"👤 Пілот: **{username}**\n"
             f"🚀 Екіпаж: **{info[0]}**\n"
-            f"📍 Поточна база: **{info[5]}**\n"
+            f"📍 Поточна база: **{current_planet}**\n"
             f"━━━━━━━━━━━━━━━━━━━━━\n"
             f"Очікую ваших вказівок через бортовий комп'ютер 👇"
         )
-        await message.answer(text, parse_mode="Markdown", reply_markup=get_main_kb_with_family())
+        # ПЕРЕДАЄМО ПЛАНЕТУ В КЛАВІАТУРУ:
+        # Це дозволить кнопці "Ангар (Веб)" відкрити правильну сторінку (Earth, Moon тощо)
+        await message.answer(
+            text, 
+            parse_mode="Markdown", 
+            reply_markup=get_main_kb_with_family(current_planet)
+        )
     else:
+        # Логіка для гравців без сім'ї
         text = (
             f"🌌 **ЛАСКАВО ПРОСИМО ДО ROCKET LAB** 🌌\n\n"
             f"Ви — новий учасник космічної програми. Ваша мета — підкорити Сонячну систему, від Землі до Юпітера.\n\n"
@@ -38,7 +48,11 @@ async def cmd_start(message: types.Message):
             f"2️⃣ Або приєднатися до друзів за кодом.\n\n"
             f"👇 **Оберіть дію для початку:**"
         )
-        await message.answer(text, parse_mode="Markdown", reply_markup=get_main_kb_no_family())
+        await message.answer(
+            text, 
+            parse_mode="Markdown", 
+            reply_markup=get_main_kb_no_family()
+        )
 
 
 @router.message(Command("help"))
